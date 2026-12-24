@@ -96,8 +96,8 @@ public class HelperTests
     }
 
     [TestCase("-10", -10)]
-    [TestCase("-10.1", -10.1)]
-    [TestCase("1,234.12", 1234.12)]
+    [TestCase("-10.1", "-10.1")]
+    [TestCase("1,234.12", "1234.12")]
     [TestCase("1.1k", 1100)]
     [TestCase("---", null)]
     [TestCase(null, null)]
