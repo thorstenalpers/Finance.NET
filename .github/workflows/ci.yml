@@ -36,7 +36,9 @@ jobs:
     - name: Initialize dotnet
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 11.x
+        dotnet-version: |
+          10.x
+          11.x
 
     - name: Set up .NET tools
       run: |
