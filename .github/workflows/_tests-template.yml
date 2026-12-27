@@ -44,7 +44,7 @@ jobs:
 
     - name: Run test
       shell: pwsh
-      run: dotnet test "${{ env.Test_Project_Path }}" --configuration Release --logger "console;verbosity=detailed" --filter "FullyQualifiedName~$env:FullyQualifiedName"
+      run: dotnet test "${{ env.Test_Project_Path }}" --configuration Release --framework net11.0 --logger "console;verbosity=detailed" --filter "FullyQualifiedName~$env:FullyQualifiedName"
       env:
           FinanceNet__AlphaVantageApiKey: ${{ secrets.ALPHAVANTAGEAPIKEY }}
       
