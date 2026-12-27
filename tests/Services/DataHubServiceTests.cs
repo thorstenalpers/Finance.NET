@@ -130,6 +130,57 @@ public class DataHubServiceTests
         Assert.That(result, Is.Not.Empty);
         Assert.That(result.All(e => !string.IsNullOrWhiteSpace(e.Name)));
         Assert.That(result.All(e => !string.IsNullOrWhiteSpace(e.Symbol)));
+        Assert.That(result.All(e => e.Price > 0));
+        Assert.That(result.All(e => e.MarketCap > 0));
+    }
+
+    [Test]
+    public async Task GetSp500InstrumentsAsync_WithoutPriceColumns_LeavesPriceFieldsNull()
+    {
+        // Arrange
+        var filePath = Path.Combine(Directory.GetCurrentDirectory(), "TestData", "DataHub", "constituents-financials-without-prices.csv");
+        SetupHttpCsvFileResponse(filePath);
+        var service = new DataHubService(
+            _mockHttpClientFactory.Object,
+            _mockPolicyRegistry.Object);
+
+        // Act
+        var result = (await service.GetSp500InstrumentsAsync()).ToList();
+
+        // Assert
+        Assert.That(result, Has.Count.EqualTo(6));
+        var tesla = result.Single(e => e.Symbol == "TSLA");
+        Assert.That(tesla.Name, Is.EqualTo("Tesla, Inc."));
+        Assert.That(tesla.Sector, Is.EqualTo("Automobile Manufacturers"));
+        Assert.That(tesla.Price, Is.Null);
+        Assert.That(tesla.PriceEarnings, Is.Null);
+        Assert.That(tesla.DividendYield, Is.Null);
+        Assert.That(tesla.EarningsShare, Is.Null);
+        Assert.That(tesla.FiftyTwoWeekLow, Is.Null);
+        Assert.That(tesla.FiftyTwoWeekHigh, Is.Null);
+        Assert.That(tesla.MarketCap, Is.Null);
+        Assert.That(tesla.EBITDA, Is.Null);
+        Assert.That(tesla.PriceSales, Is.Null);
+        Assert.That(tesla.PriceBook, Is.Null);
+    }
+
+    [Test]
+    public async Task GetSp500InstrumentsAsync_WithoutSymbolColumn_Throws()
+    {
+        // Arrange
+        _mockHandler
+            .Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("Ticker,Name,Sector\nMMM,3M,Industrial Conglomerates\n") });
+        _mockHttpClientFactory.Setup(e => e.CreateClient(It.IsAny<string>())).Returns(new HttpClient(_mockHandler.Object));
+
+        var service = new DataHubService(
+            _mockHttpClientFactory.Object,
+            _mockPolicyRegistry.Object);
+
+        // Act + Assert
+        var exception = await Assert.ThrowsAsync<FinanceNetException>(async () => await service.GetSp500InstrumentsAsync());
+        Assert.That(exception.InnerException.Message, Does.Contain("Symbol"));
     }
 
     [Test]

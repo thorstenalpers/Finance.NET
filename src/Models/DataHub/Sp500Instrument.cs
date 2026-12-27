@@ -3,6 +3,9 @@
 /// <summary>
 /// Represents a financial instrument in the S&amp;P 500 index.
 /// </summary>
+/// <remarks>
+/// Only <see cref="Symbol"/>, <see cref="Name"/> and <see cref="Sector"/> are filled. DataHub removed the other columns in November 2026, so those properties are null.
+/// </remarks>
 public class Sp500Instrument
 {
     /// <summary>
