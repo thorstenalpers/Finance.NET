@@ -96,9 +96,9 @@ internal static class Helper
         var mulStr = match.Groups[2].Value;
         return mulStr switch
         {
-            "Trl." or "Trl" or "T" => result * 1_000_000_000_000_000,
-            "Bio." or "Bio" or "B" => result * 1_000_000_000_000,
-            "Mrd." or "Mrd" => result * 1_000_000_000,
+            "Trl." or "Trl" => result * 1_000_000_000_000_000,
+            "Bio." or "Bio" or "T" => result * 1_000_000_000_000,
+            "Mrd." or "Mrd" or "B" => result * 1_000_000_000,
             "Mio." or "Mio" or "M" => result * 1_000_000,
             "k" or "K" => result * 1_000,
             _ => throw new FormatException($"Unknown multiplikator={mulStr} of {cleanedNumber}")

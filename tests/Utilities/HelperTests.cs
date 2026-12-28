@@ -74,6 +74,9 @@ public class HelperTests
     [TestCase("1.1Mrd", 1_100_000_000)]
     [TestCase("1.1Bio", 1_100_000_000_000)]
     [TestCase("1.1Trl", 1_100_000_000_000_000)]
+    [TestCase("1.1M", 1_100_000)]
+    [TestCase("1.1B", 1_100_000_000)]
+    [TestCase("1.1T", 1_100_000_000_000)]
     [TestCase("---", null)]
     [TestCase(null, null)]
     public void ParseLong_WithValidEntries_ReturnsResult(string numberString, long? expected)
@@ -99,6 +102,8 @@ public class HelperTests
     [TestCase("-10.1", "-10.1")]
     [TestCase("1,234.12", "1234.12")]
     [TestCase("1.1k", 1100)]
+    [TestCase("2.5B", "2500000000")]
+    [TestCase("1.555T", "1555000000000")]
     [TestCase("---", null)]
     [TestCase(null, null)]
     public void ParseDecimal_WithValidEntries_ReturnsResult(string numberString, decimal? expected)

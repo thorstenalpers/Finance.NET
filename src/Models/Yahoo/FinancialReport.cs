@@ -3,6 +3,9 @@
 /// <summary>
 /// Represents a financial report with various financial metrics.
 /// </summary>
+/// <remarks>
+/// Amounts and share counts are in thousands, expenses are positive. Yahoo sometimes serves rounded figures, and properties that its page no longer shows are null.
+/// </remarks>
 public record FinancialReport
 {
     /// <summary>

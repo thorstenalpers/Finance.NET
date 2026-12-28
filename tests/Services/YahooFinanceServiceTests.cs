@@ -247,6 +247,26 @@ public class YahooFinanceServiceTests
     }
 
     [Test]
+    public async Task GetProfileAsync_Etf_ReturnsDescription()
+    {
+        // Arrange
+        SetupHttpHtmlFileResponses([Path.Combine(Directory.GetCurrentDirectory(), "TestData", "Yahoo", "profile_etf.html")]);
+
+        var service = new YahooFinanceService(
+            _mockLogger.Object,
+            _mockHttpClientFactory.Object,
+            _mockPolicyRegistry.Object,
+            _mockYahooSession.Object);
+
+        // Act
+        var result = await service.GetProfileAsync("VOO");
+
+        // Assert
+        Assert.That(result.Description, Is.EqualTo("Tracks a broad index of large U.S. companies."));
+        Assert.That(result.Sector, Is.Null);
+    }
+
+    [Test]
     public async Task GetProfileAsync_NoResponse_Throws()
     {
         _mockHandler
@@ -310,6 +330,43 @@ public class YahooFinanceServiceTests
         Assert.That(result.Ask, Is.Not.Null);
         Assert.That(result.Bid, Is.Not.Null);
         Assert.That(result.MarketCap_Intraday, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task GetSummaryAsync_NestedLabels_ReturnsKeyFigures()
+    {
+        // Arrange
+        SetupHttpHtmlFileResponses([Path.Combine(Directory.GetCurrentDirectory(), "TestData", "Yahoo", "summary_nested_labels.html")]);
+
+        var service = new YahooFinanceService(
+            _mockLogger.Object,
+            _mockHttpClientFactory.Object,
+            _mockPolicyRegistry.Object,
+            _mockYahooSession.Object);
+
+        // Act
+        var result = await service.GetSummaryAsync("TSLA");
+
+        // Assert
+        Assert.That(result.Name, Is.EqualTo("Tesla, Inc."));
+        Assert.That(result.PreviousClose, Is.EqualTo(394.02m));
+        Assert.That(result.Open, Is.EqualTo(399.00m));
+        Assert.That(result.Bid, Is.EqualTo(391.73m));
+        Assert.That(result.Ask, Is.EqualTo(396.09m));
+        Assert.That(result.DaysRange_Min, Is.EqualTo(393.00m));
+        Assert.That(result.DaysRange_Max, Is.EqualTo(399.41m));
+        Assert.That(result.WeekRange52_Min, Is.EqualTo(297.38m));
+        Assert.That(result.WeekRange52_Max, Is.EqualTo(469.40m));
+        Assert.That(result.Volume, Is.EqualTo(13_762_933m));
+        Assert.That(result.AvgVolume, Is.EqualTo(35_649_398m));
+        Assert.That(result.MarketCap_Intraday, Is.EqualTo(1_555_000_000_000m));
+        Assert.That(result.Beta_5Y_Monthly, Is.EqualTo(1.71m));
+        Assert.That(result.PE_Ratio_TTM, Is.EqualTo(432.44m));
+        Assert.That(result.EPS_TTM, Is.EqualTo(0.91m));
+        Assert.That(result.EarningsDate?.Date, Is.EqualTo(new DateTime(2027, 1, 27, 0, 0, 0, DateTimeKind.Utc)));
+        Assert.That(result.Forward_Dividend, Is.Null);
+        Assert.That(result.Forward_Yield, Is.EqualTo(0m));
+        Assert.That(result.OneYearTargetEst, Is.EqualTo(407.37m));
     }
 
     [Test]
@@ -379,6 +436,47 @@ public class YahooFinanceServiceTests
         Assert.That(first.Value.TotalRevenue != null);
         Assert.That(first.Value.BasicAverageShares != null);
         Assert.That(first.Value.EBIT != null);
+    }
+
+    [TestCase("financial_table_thousands.html", "94827000", "77733000", "3225000")]
+    [TestCase("financial_table_compact.html", "94830000", "77730000", "3230000")]
+    public async Task GetFinancialsAsync_TableLayout_ReturnsThousandsAndPositiveExpenses(string file, decimal revenue, decimal costOfRevenue, decimal basicShares)
+    {
+        // Arrange
+        SetupHttpHtmlFileResponses([Path.Combine(Directory.GetCurrentDirectory(), "TestData", "Yahoo", file)]);
+
+        var service = new YahooFinanceService(
+            _mockLogger.Object,
+            _mockHttpClientFactory.Object,
+            _mockPolicyRegistry.Object,
+            _mockYahooSession.Object);
+
+        // Act
+        var result = await service.GetFinancialsAsync("TSLA");
+
+        // Assert
+        Assert.That(result.Keys, Is.EqualTo(new[] { "TTM", "12/31/2025", "12/31/2024", "12/31/2023", "12/31/2022" }));
+        var report = result["12/31/2025"];
+        Assert.That(report.TotalRevenue, Is.EqualTo(revenue));
+        Assert.That(report.CostOfRevenue, Is.EqualTo(costOfRevenue));
+        Assert.That(report.BasicAverageShares, Is.EqualTo(basicShares));
+        Assert.That(report.DilutedAverageShares, Is.EqualTo(3_530_000m).Within(5_000m));
+        Assert.That(report.GrossProfit, Is.EqualTo(17_094_000m).Within(5_000m));
+        Assert.That(report.OperatingExpense, Is.EqualTo(12_245_000m).Within(5_000m));
+        Assert.That(report.OperatingIncome, Is.EqualTo(4_849_000m).Within(5_000m));
+        Assert.That(report.NetNonOperatingInterestIncomeExpense, Is.EqualTo(1_342_000m).Within(5_000m));
+        Assert.That(report.PretaxIncome, Is.EqualTo(5_278_000m).Within(5_000m));
+        Assert.That(report.TaxProvision, Is.EqualTo(1_423_000m).Within(5_000m));
+        Assert.That(report.NetIncomeCommonStockholders, Is.EqualTo(3_794_000m).Within(5_000m));
+        Assert.That(report.DilutedNIAvailableToComStockholders, Is.EqualTo(3_794_000m).Within(5_000m));
+        Assert.That(report.NetIncomeFromContinuingAndDiscontinuedOperation, Is.EqualTo(3_794_000m).Within(5_000m));
+        Assert.That(report.BasicEPS, Is.EqualTo(1.18m));
+        Assert.That(report.DilutedEPS, Is.EqualTo(1.08m));
+        Assert.That(report.EBIT, Is.EqualTo(3_936_000m).Within(5_000m));
+        Assert.That(report.EBITDA, Is.EqualTo(10_084_000m).Within(5_000m));
+        Assert.That(report.NormalizedEBITDA, Is.EqualTo(14_596_000m).Within(5_000m));
+        Assert.That(report.InterestExpense, Is.Null);
+        Assert.That(result["12/31/2023"].TaxProvision, Is.EqualTo(-5_001_000m).Within(5_000m));
     }
 
     [Test]
