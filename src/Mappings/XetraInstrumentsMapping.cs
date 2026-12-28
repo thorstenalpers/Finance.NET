@@ -1,8 +1,10 @@
-﻿using CsvHelper;
+﻿using System.Diagnostics.CodeAnalysis;
+using CsvHelper;
 using Finance.Net.Models.Xetra.Dto;
 
 namespace Finance.Net.Mappings;
 
+[ExcludeFromCodeCoverage]
 [CsvRecordMap(typeof(InstrumentItem))]
 internal partial class XetraInstrumentsMapping
 {

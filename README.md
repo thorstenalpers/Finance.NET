@@ -851,7 +851,7 @@ Retrieves a collection of S&P 500 instruments.
 
 #### Returns
 
-A task that resolves to an `IEnumerable<Sp500Instrument>` containing the following properties for each item:
+A task that resolves to an `IEnumerable<Sp500Instrument>` containing the following properties for each item. DataHub removed the price and valuation columns in November 2026, so every property except `Symbol`, `Name` and `Sector` is currently `null`:
 
 | Property             | Type         | Description                         | Example            |
 |----------------------|--------------|-------------------------------------|--------------------|

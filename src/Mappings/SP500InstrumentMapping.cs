@@ -1,8 +1,10 @@
-﻿using CsvHelper;
+﻿using System.Diagnostics.CodeAnalysis;
+using CsvHelper;
 using Finance.Net.Models.DataHub;
 
 namespace Finance.Net.Mappings;
 
+[ExcludeFromCodeCoverage]
 [CsvRecordMap(typeof(Sp500Instrument))]
 internal partial class SP500InstrumentMapping
 {
@@ -15,33 +17,33 @@ internal partial class SP500InstrumentMapping
     [CsvColumn("Sector")]
     public string? Sector { get; set; }
 
-    [CsvColumn("Price")]
+    [CsvColumn("Price", Optional = true)]
     public double? Price { get; set; }
 
-    [CsvColumn("Price/Earnings")]
+    [CsvColumn("Price/Earnings", Optional = true)]
     public double? PriceEarnings { get; set; }
 
-    [CsvColumn("Dividend Yield")]
+    [CsvColumn("Dividend Yield", Optional = true)]
     public double? DividendYield { get; set; }
 
-    [CsvColumn("Earnings/Share")]
+    [CsvColumn("Earnings/Share", Optional = true)]
     public double? EarningsShare { get; set; }
 
-    [CsvColumn("52 Week Low")]
+    [CsvColumn("52 Week Low", Optional = true)]
     public double? FiftyTwoWeekLow { get; set; }
 
-    [CsvColumn("52 Week High")]
+    [CsvColumn("52 Week High", Optional = true)]
     public double? FiftyTwoWeekHigh { get; set; }
 
-    [CsvColumn("Market Cap")]
+    [CsvColumn("Market Cap", Optional = true)]
     public long? MarketCap { get; set; }
 
-    [CsvColumn("EBITDA")]
+    [CsvColumn("EBITDA", Optional = true)]
     public long? EBITDA { get; set; }
 
-    [CsvColumn("Price/Sales")]
+    [CsvColumn("Price/Sales", Optional = true)]
     public double? PriceSales { get; set; }
 
-    [CsvColumn("Price/Book")]
+    [CsvColumn("Price/Book", Optional = true)]
     public double? PriceBook { get; set; }
 }

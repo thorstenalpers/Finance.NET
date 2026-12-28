@@ -17,5 +17,5 @@ jobs:
   run-test:
     uses: ./.github/workflows/_tests-template.yml
     with:
-      FullyQualifiedName: "Finance.Net.Tests.IntegrationTests.DatahubTests"
+      FullyQualifiedName: "Finance.Net.Tests.IntegrationTests.DataHubTests"
     secrets: inherit
