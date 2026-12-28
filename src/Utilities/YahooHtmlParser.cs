@@ -16,6 +16,27 @@ namespace Finance.Net.Utilities;
 /// <inheritdoc />
 internal static class YahooHtmlParser
 {
+    private static readonly Dictionary<string, string> FinancialTableProperties = new()
+    {
+        ["Operating Income/Expenses"] = nameof(FinancialReport.OperatingExpense),
+        ["Total Operating Profit/Loss"] = nameof(FinancialReport.OperatingIncome),
+        ["Total Net Finance Income/Expense"] = nameof(FinancialReport.NetNonOperatingInterestIncomeExpense),
+        ["Provision for Income Tax"] = nameof(FinancialReport.TaxProvision),
+        ["Net Income Available to Common Stockholders"] = nameof(FinancialReport.NetIncomeCommonStockholders),
+        ["Diluted Net Income Available to Common Stockholders"] = nameof(FinancialReport.DilutedNIAvailableToComStockholders),
+        ["Net Income after Non-Controlling/Minority Interests"] = nameof(FinancialReport.NetIncomeFromContinuingAndDiscontinuedOperation),
+        ["Basic Weighted Average Shares Outstanding"] = nameof(FinancialReport.BasicAverageShares),
+        ["Diluted Weighted Average Shares Outstanding"] = nameof(FinancialReport.DilutedAverageShares),
+    };
+
+    // The table shows these as negative amounts, FinancialReport holds them as positive ones.
+    private static readonly HashSet<string> FinancialTableExpenses =
+    [
+        nameof(FinancialReport.CostOfRevenue),
+        nameof(FinancialReport.OperatingExpense),
+        nameof(FinancialReport.TaxProvision),
+    ];
+
     // Profile and Summary have no required field, so without this an unexpected page - a
     // consent interstitial above all - parses as "well-formed but empty" and stops being retried.
     private static void EnsureQuotePage(IHtmlDocument document, string page)
@@ -29,7 +50,7 @@ internal static class YahooHtmlParser
     public static Profile ParseProfile(IHtmlDocument document)
     {
         EnsureQuotePage(document, "profile");
-        var descriptionElement = document.Body.SelectSingleNode("//section[header/h3[contains(text(), 'Description') or contains(text(), 'Summary')]]/p\n");
+        var descriptionElement = document.Body.SelectSingleNode("//section[@data-testid='description' or header/h3[contains(text(), 'Description') or contains(text(), 'Summary')]]/p");
         var cntEmployeesElement = document.Body.SelectSingleNode("//dt[contains(text(), 'Employees')]/following-sibling::dd");
         var industryElement = document.Body.SelectSingleNode("//dt[contains(text(), 'Industry')]/following-sibling::a");
         var sectorElement = document.Body.SelectSingleNode("//dt[contains(text(), 'Sector')]/following-sibling::dd/a");
@@ -142,6 +163,12 @@ internal static class YahooHtmlParser
 
     public static Dictionary<string, FinancialReport> ParseFinancialReports<T>(IHtmlDocument document, ILogger<T> logger)
     {
+        var table = document.QuerySelector("table:has(tr[data-testid='data-table-v2-row'])");
+        if (table != null)
+        {
+            return ParseFinancialTable(table, logger);
+        }
+
         var result = new Dictionary<string, FinancialReport>();
         var headers = document
             .Body.SelectNodes("//div[contains(@class, 'tableHeader')]//div[contains(@class, 'column')]")
@@ -196,70 +223,118 @@ internal static class YahooHtmlParser
         return result.IsNullOrEmpty() ? throw new FinanceNetNoDataException("No financial reports in Yahoo response") : result;
     }
 
+    private static Dictionary<string, FinancialReport> ParseFinancialTable<T>(IElement table, ILogger<T> logger)
+    {
+        var periods = table.QuerySelectorAll("thead th").Skip(1).Select(e => e.TextContent.Trim()).ToList();
+        var rows = table.QuerySelectorAll("tr[data-testid='data-table-v2-row']")
+            .Select(row => row.QuerySelectorAll("td").Select(e => e.TextContent.Trim()).ToList())
+            .ToList();
+        if (rows.Any(row => row.Count != periods.Count + 1))
+        {
+            throw new FinanceNetException("Unknown table format of html");
+        }
+
+        // Yahoo serves either full figures in thousands or compact ones such as 81.46B; FinancialReport is in thousands.
+        var isCompact = rows.Any(row => row.Skip(1).Any(e => e.Length > 0 && char.IsLetter(e[^1])));
+        var reports = periods.ConvertAll(_ => new FinancialReport());
+
+        foreach (var row in rows)
+        {
+            var propertyName = FinancialTableProperties.GetValueOrDefault(row[0]) ?? row[0].Replace(" ", "");
+            var propertyInfo = typeof(FinancialReport).GetProperty(propertyName, BindingFlags.IgnoreCase | BindingFlags.Public | BindingFlags.Instance);
+            if (propertyInfo == null)
+            {
+                logger.LogDebug("Unknown row property {RowTitle}.", row[0]);
+                continue;
+            }
+
+            var isPerShare = propertyInfo.Name is nameof(FinancialReport.BasicEPS) or nameof(FinancialReport.DilutedEPS);
+            var factor = isCompact && !isPerShare ? 0.001m : 1m;
+            if (FinancialTableExpenses.Contains(propertyInfo.Name))
+            {
+                factor = -factor;
+            }
+            for (var i = 0; i < periods.Count; i++)
+            {
+                propertyInfo.SetValue(reports[i], Helper.ParseDecimal(row[i + 1]) * factor);
+            }
+        }
+
+        // The compact variant starts with the oldest year.
+        var isOldestFirst = periods.Count > 0 && periods[^1] == "TTM";
+        var result = periods.Zip(reports, (period, report) => (period, report));
+        return (isOldestFirst ? result.Reverse() : result).ToDictionary(e => e.period, e => e.report);
+    }
+
+    private static INode? FindStatistic(IHtmlDocument document, string label)
+    {
+        return document.Body.SelectSingleNode($"//*[@data-testid='quote-statistics']//li[span[1][contains(., '{label}')]]/span[2]");
+    }
+
     public static Summary ParseSummary<T>(IHtmlDocument document, ILogger<T> logger)
     {
         EnsureQuotePage(document, "summary");
         var nameElement = document.Body.SelectSingleNode("//section/h1");
         var name = Helper.RemoveSymbolHeader(nameElement?.TextContent?.Trim());
 
-        var askElement = document.Body.SelectSingleNode("//li[span[contains(text(), 'Ask')]]/span[2]");
+        var askElement = FindStatistic(document, "Ask");
         var askStr = askElement?.TextContent?.Trim();
         askStr = askStr == null ? null : Regex.Replace(askStr, @"\s*x\s*[0-9 -]+", "", RegexOptions.None, TimeSpan.FromSeconds(30))?.Trim();  // remove "x 100" of e.g. "415.81 x 100"
         var ask = Helper.ParseDecimal(askStr);
 
-        var avgVolumeElement = document.Body.SelectSingleNode("//li[span[contains(text(), 'Avg. Volume')]]/span[2]");
+        var avgVolumeElement = FindStatistic(document, "Avg. Volume");
         var avgVolume = Helper.ParseDecimal(avgVolumeElement?.TextContent?.Trim());
 
-        var beta_5Y_MonthlyElement = document.Body.SelectSingleNode("//li[span[contains(text(), 'Beta (5Y Monthly)')]]/span[2]");
+        var beta_5Y_MonthlyElement = FindStatistic(document, "Beta (5Y Monthly)");
         var beta_5Y_Monthly = Helper.ParseDecimal(beta_5Y_MonthlyElement?.TextContent?.Trim());
 
-        var bidElement = document.Body.SelectSingleNode("//li[span[contains(text(), 'Bid')]]/span[2]");
+        var bidElement = FindStatistic(document, "Bid");
         var bidStr = bidElement?.TextContent?.Trim();
         bidStr = bidStr == null ? null : Regex.Replace(bidStr, @"\s*x\s*[0-9 -]+", "", RegexOptions.None, TimeSpan.FromSeconds(30))?.Trim();  // remove "x 100" of e.g. "415.81 x 100"
         var bid = Helper.ParseDecimal(bidStr);
 
-        var daysRangeElement = document.Body.SelectSingleNode("//li[span[contains(text(), 's Range')]]/span[2]");
+        var daysRangeElement = FindStatistic(document, "s Range");
         var daysRange = daysRangeElement?.TextContent?.Trim()?.Split([" - "], StringSplitOptions.None);
         var daysRange_Min = daysRange?.Length == 2 ? Helper.ParseDecimal(daysRange.FirstOrDefault()) : null;
         var daysRange_Max = daysRange?.Length == 2 ? Helper.ParseDecimal(daysRange.LastOrDefault()) : null;
 
-        var earningsDateElement = document.Body.SelectSingleNode("//li[span[contains(text(), 'Earnings Date')]]/span[2]");
+        var earningsDateElement = FindStatistic(document, "Earnings Date");
         var earningsDateStr = earningsDateElement?.TextContent?.Trim()?.Split([" - "], StringSplitOptions.None);
         var earningsDate = earningsDateStr == null || earningsDateStr.Length == 0 ? null : Helper.ParseDate(earningsDateStr.FirstOrDefault());
 
-        var ePS_TTMElement = document.Body.SelectSingleNode("//li[span[contains(text(), 'EPS (TTM)')]]/span[2]");
+        var ePS_TTMElement = FindStatistic(document, "EPS (TTM)");
         var ePS_TTM = Helper.ParseDecimal(ePS_TTMElement?.TextContent?.Trim());
 
-        var ex_DividendDateElement = document.Body.SelectSingleNode("//li[span[contains(text(), 'Ex-Dividend Date')]]/span[2]");
+        var ex_DividendDateElement = FindStatistic(document, "Ex-Dividend Date");
         var ex_DividendDate = Helper.ParseDate(ex_DividendDateElement?.TextContent?.Replace("-", "")?.Trim());
 
-        var forward_DividendAndYieldElement = document.Body.SelectSingleNode("//li[span[contains(text(), 'Forward Dividend & Yield')]]/span[2]");
+        var forward_DividendAndYieldElement = FindStatistic(document, "Forward Dividend & Yield");
         var dividentAndYield = forward_DividendAndYieldElement?.TextContent?.Trim().Split([" "], StringSplitOptions.None)?.Select(e => e.Replace("(", "").Replace(")", "").Replace("%", ""));
         var forward_Dividend = dividentAndYield?.Count() == 2 ? Helper.ParseDecimal(dividentAndYield.FirstOrDefault()) : null;
         var forward_Yield = dividentAndYield?.Count() == 2 ? Helper.ParseDecimal(dividentAndYield.LastOrDefault()) : null;
 
-        var marketCap_IntradayElement = document.Body.SelectSingleNode("//li[span[contains(text(), 'Market Cap (intraday)')]]/span[2]");
+        var marketCap_IntradayElement = FindStatistic(document, "Market Cap (intraday)");
         var marketCap_Intraday = Helper.ParseDecimal(marketCap_IntradayElement?.TextContent?.Trim());
 
         var marketTimeNoticeElement = document.Body.SelectSingleNode("//div[@slot='marketTimeNotice']");
         var marketTimeNotice = marketTimeNoticeElement?.TextContent?.Trim();
 
-        var oneYearTargetEstElement = document.Body.SelectSingleNode("//li[span[contains(text(), '1y Target Est')]]/span[2]");
+        var oneYearTargetEstElement = FindStatistic(document, "1y Target Est");
         var oneYearTargetEst = Helper.ParseDecimal(oneYearTargetEstElement?.TextContent?.Trim());
 
-        var openElement = document.Body.SelectSingleNode("//li[span[contains(text(), 'Open')]]/span[2]");
+        var openElement = FindStatistic(document, "Open");
         var open = Helper.ParseDecimal(openElement?.TextContent?.Trim());
 
-        var pE_Ratio_TTMElement = document.Body.SelectSingleNode("//li[span[contains(text(), 'PE Ratio (TTM)')]]/span[2]");
+        var pE_Ratio_TTMElement = FindStatistic(document, "PE Ratio (TTM)");
         var pE_Ratio_TTM = Helper.ParseDecimal(pE_Ratio_TTMElement?.TextContent?.Trim());
 
-        var previousCloseElement = document.Body.SelectSingleNode("//li[span[contains(text(), 'Previous Close')]]/span[2]");
+        var previousCloseElement = FindStatistic(document, "Previous Close");
         var previousClose = Helper.ParseDecimal(previousCloseElement?.TextContent?.Trim());
 
-        var volumeElement = document.Body.SelectSingleNode("//li[span[contains(text(), 'Volume')]]/span[2]");
+        var volumeElement = FindStatistic(document, "Volume");
         var volume = Helper.ParseDecimal(volumeElement?.TextContent?.Trim());
 
-        var weekRange52Element = document.Body.SelectSingleNode("//li[span[contains(text(), '52 Week Range')]]/span[2]");
+        var weekRange52Element = FindStatistic(document, "52 Week Range");
         var weekRange52 = weekRange52Element?.TextContent?.Trim()?.Split([" - "], StringSplitOptions.None);
         var weekRange52_Min = weekRange52?.Length == 2 ? Helper.ParseDecimal(weekRange52.FirstOrDefault()) : null;
         var weekRange52_Max = weekRange52?.Length == 2 ? Helper.ParseDecimal(weekRange52.LastOrDefault()) : null;

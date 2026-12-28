@@ -249,6 +249,8 @@ Retrieves the financial reports for a specified asset identified by its symbol.
 
 A task that resolves to a `Dictionary<string, FinancialReport>` where the key is the label (e.g., "Annual Report 2024") and the value is a `FinancialReport` containing the following properties:
 
+Amounts and share counts are in thousands, expenses are positive. Yahoo sometimes serves rounded figures (81,460,000 instead of 81,462,000), and properties that its page no longer shows are `null`.
+
 | Property                                         | Type          | Description                                                                                 | Example                  |
 |--------------------------------------------------|---------------|---------------------------------------------------------------------------------------------|--------------------------|
 | `TickerSymbol`                                   | `string?`     | The company's stock symbol.                                                                | AAPL                     |
